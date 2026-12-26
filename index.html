@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ArcMint · 像素试验场</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b121c;color:#fff9e8;font:16px system-ui,"Microsoft YaHei",sans-serif}main{width:min(94%,960px);margin:3vh auto}header,nav,aside,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer{justify-content:space-between}header{border-bottom:1px solid #34404c;padding-bottom:17px}h1{font-size:23px;letter-spacing:.03em;margin:0 0 3px}h1 b{color:#6cf1ca}nav{gap:6px}button{font:inherit;color:inherit;border:1px solid #364858;border-radius:7px;background:#182432;padding:10px 16px;cursor:pointer;user-select:none;touch-action:none}button:hover,button:focus-visible{border-color:#6cf1ca}button[aria-pressed=true],button:active{background:#6cf1ca;color:#081922}section{margin-block:14px;display:flex;align-items:center;gap:15px}h2{font-size:22px;margin:0;white-space:nowrap}p{margin:0;line-height:1.6;color:#b5c1ce;font-size:15px}canvas{display:block;width:100%;height:auto;border-radius:12px;outline:1px solid #435362;touch-action:none}aside{margin:18px auto;gap:8px}aside button{flex:1;white-space:nowrap;font-size:15px}aside button:last-child{flex:0}footer{font-size:13px;color:#9eb4c5;line-height:1.7}#state{color:#6cf1ca} @media(max-width:700px){main{margin:16px auto}h2{font-size:17px}section{align-items:flex-start;flex-direction:column;gap:3px}button,aside button{padding:10px 8px;font-size:13px}nav{width:100%}nav button{flex:1}p{font-size:13px}aside{gap:4px}}
+</style>
+<main>
+<header><h1><b>ArcMint</b> / PLAY LAB</h1><nav>
+<button data-id="race">01　松环赛道</button><button data-id="duel">02　落日拳台</button><button data-id="logic">03　静默交换机</button>
+</nav></header>
+<section><h2></h2><p></p></section>
+<canvas width="960" height="540" aria-label="游戏画面。使用下方按钮或键盘操作。"></canvas>
+<aside><button data-key="left"></button><button data-key="right"></button><button data-key="go"></button><button data-key="brake"></button><button data-key="reset">R 重置</button></aside>
+<footer><span id="state" aria-live="polite"></span><span>Tab 切换按钮 · P 暂停 / 继续 · 失焦自动暂停</span></footer>
+</main>
+<script src="core.js"></script><script src="draw.js"></script>
+<script>
+const config={
+ race:['松环赛道','按住 ↑ 驱动，在 24 秒内跑完两圈。← 靠内、→ 靠外，压过绿色加速带，避开红色路障。','← 内侧','→ 外侧','↑ 油门','↓ 刹车',Arcade.drive],
+ duel:['落日拳台','靠近后出拳，看到感叹号时按住 ↓ 格挡。防住后立即反击。45 秒内击中对手五次。','← 左移','→ 右移','↑ 出拳','↓ 格挡',Arcade.fight],
+ logic:['静默交换机','按五条线索排列四个模块。点击两个插槽互换，或用 ← → 移动、↑ 选取。按 ↓ 检查线路。','← 左移','→ 右移','↑ 选取','↓ 校验',Arcade.puzzle]
+};
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),notice=document.querySelector('#state');
+const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'go',ArrowDown:'brake',r:'reset',p:'pause'};
+let s,held={},active=false,last=0,rem=0;
+function paint(){draw(ctx,s,Arcade)}
+function load(id){
+ s=Arcade[id]();held={};active=false;rem=0;
+ const [title,desc,...keys]=config[id];
+ document.querySelector('h2').textContent=title;
+ document.querySelector('p').textContent=desc;
+ document.querySelectorAll('aside button[data-key]').forEach((b,i)=>{if(i<4)b.textContent=keys[i]});
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===id)));
+ notice.textContent='按方向键或下方按钮开始';paint();
+}
+function pause(){active=false;held={};notice.textContent='已暂停 · 按 P 或操作键继续'}
+function press(k){
+ if(k==='reset'){load(s.kind);return}
+ if(s.end)return;
+ if(k==='pause'&&active){pause();return}
+ active=true;notice.textContent='进行中';
+ if(s.kind==='logic'){
+   Arcade.puzzle(s,{[k]:true});paint();
+   if(s.end)notice.textContent='接通成功';
+ }else held[k]=true;
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>load(b.dataset.id));
+document.querySelectorAll('aside button').forEach(b=>{
+ b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(b.dataset.key)};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>delete held[b.dataset.key];
+ b.onclick=e=>{if(e.detail===0){press(b.dataset.key);setTimeout(()=>delete held[b.dataset.key],150)}};
+});
+canvas.onpointerdown=e=>{
+ if(s.kind!=='logic'||s.end)return;
+ const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*960/r.width,y=(e.clientY-r.top)*540/r.height;
+ const i=Math.round((x-146)/222);
+ if(i>=0&&i<4&&Math.abs(x-146-i*222)<=77&&y>=107&&y<=276){s.pointer=i;press('go')}
+};
+onkeydown=e=>{const k=keys[e.key];if(!k)return;e.preventDefault();if(!e.repeat)press(k)};
+onkeyup=e=>{delete held[keys[e.key]]};
+onblur=()=>{if(active&&!s.end)pause()};
+function loop(t){
+ rem+=Math.min(100,t-last);last=t;
+ if(active&&s.kind!=='logic'){
+   while(rem>=1000/60){config[s.kind][6](s,held);rem-=1000/60}
+   paint();
+   if(s.end){active=false;notice.textContent=s.end}
+ }else rem=0;
+ requestAnimationFrame(loop);
+}
+load(['logic','duel','race'].includes(location.hash.slice(1))?location.hash.slice(1):'race');
+requestAnimationFrame(loop);
+</script></html>
